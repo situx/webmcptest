@@ -353,7 +353,7 @@ function setChatMaximized(maximized){
 }
 maximizeButton.addEventListener("click",()=>setChatMaximized(!assistantPanel.classList.contains("maximized")));
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&assistantPanel.classList.contains("maximized"))setChatMaximized(false);});
-.querySelectorAll(".example-prompt").forEach(button => {
+document.querySelectorAll(".example-prompt").forEach(button => {
   button.addEventListener("click", () => {
     const input = document.getElementById("question");
 

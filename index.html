@@ -43,7 +43,7 @@ main{max-width:1220px;margin:auto;padding:0 24px 50px}.hero{padding:32px 0 25px;
     <div class="config">
      <div class="field"><label for="provider">AI provider</label><select id="provider"><option value="gemini">Gemini</option><option value="grok">Grok (xAI)</option><option value="openai">ChatGPT (OpenAI API)</option></select></div>
      <div class="field"><label for="dataSource">Knowledge graph</label><select id="dataSource"><option value="factgrid">FactGrid</option><option value="wikidata">Wikidata</option></select></div>
-     <div class="field"><label for="model">Model</label><input id="model" value="gemini-3.5-flash-lite" autocomplete="off"></div>
+     <div class="field"><label for="model">Model</label><select id="model" aria-describedby="modelHint"></select><span class="small" id="modelHint">Available model IDs for the selected provider.</span></div>
      <div class="field full"><label for="apiKey" id="apiKeyLabel">Google AI Studio API key</label><input id="apiKey" type="password" placeholder="Paste your Gemini API key" autocomplete="off"></div>
      <div class="field full remember-row"><label><input id="rememberApiKey" type="checkbox"> Remember this provider’s API key in this browser</label><span id="keyStorageStatus" class="small" aria-live="polite">Not saved</span></div>
      <div class="field"><label for="language">Answer language</label><select id="language"><option value="English">English</option><option value="German">German</option></select></div>
@@ -57,7 +57,7 @@ main{max-width:1220px;margin:auto;padding:0 24px 50px}.hero{padding:32px 0 25px;
      <div class="example-prompt-buttons">
       <button type="button" class="example-prompt" data-prompt="Find information about the city of Mainz.">Find an entity</button>
       <button type="button" class="example-prompt" data-prompt="Which properties describe geographic coordinates?">Explore properties</button>
-      <button type="button" class="example-prompt" data-prompt="Find an entity with an image (P18) and show me the image.">Show an image</button>
+      <button type="button" class="example-prompt" data-prompt="Inspect FactGrid item Q41 and display its online image from property P188, if available.">Show an image</button>
       <button type="button" class="example-prompt" data-prompt="Show the statements for an entity you find about Johann Wolfgang von Goethe.">Inspect statements</button>
       <button type="button" class="example-prompt" data-prompt="Explain the instance-of and subclass hierarchy for an entity related to Mainz.">Explore hierarchy</button>
       <button type="button" class="example-prompt" data-prompt="Write and execute a SPARQL query counting people born in Mainz.">Query with SPARQL</button>
@@ -83,33 +83,53 @@ let SPARQL=ENDPOINTS.factgrid.sparql;
 const FACTGRID_TOOLS = [
  {name:"search_items",description:"Search FactGrid items by label or alias. Returns matching entity IDs, labels and descriptions. Use this to identify entities before inspecting them.",schema:{type:"OBJECT",properties:{query:{type:"STRING",description:"Name or concept to search for"},lang:{type:"STRING",description:"Language code, e.g. en or de"}} ,required:["query"]},example:{query:"Johann Wolfgang von Goethe",lang:"en"}},
  {name:"search_properties",description:"Search FactGrid properties by label or alias. Returns matching property IDs, labels and descriptions. Use this to identify predicates before constructing SPARQL queries.",schema:{type:"OBJECT",properties:{query:{type:"STRING",description:"Property name or concept"},lang:{type:"STRING",description:"Language code, e.g. en or de"}},required:["query"]},example:{query:"date of birth",lang:"en"}},
- {name:"get_statements",description:"Retrieve direct statements for a FactGrid entity, including property IDs and values. Use this for a fast structural overview of an item or property.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"FactGrid entity ID, e.g. Q41"},include_external_ids:{type:"BOOLEAN",description:"Include external identifier claims"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q41",lang:"en"}},
- {name:"get_statement_values",description:"Retrieve all values for one entity-property pair, including qualifiers, references and rank metadata.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"FactGrid entity ID"},property_id:{type:"STRING",description:"FactGrid property ID"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id","property_id"]},example:{entity_id:"Q41",property_id:"P2",lang:"en"}},
+ {name:"get_statements",description:"Retrieve direct statements for a FactGrid entity, including property IDs and values. Online image URLs are exposed through P188; use this for a fast structural overview of an item or property.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"FactGrid entity ID, e.g. Q41"},include_external_ids:{type:"BOOLEAN",description:"Include external identifier claims"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q41",lang:"en"}},
+ {name:"get_statement_values",description:"Retrieve all values for one entity-property pair, including qualifiers, references and rank metadata.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"FactGrid entity ID"},property_id:{type:"STRING",description:"FactGrid property ID"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id","property_id"]},example:{entity_id:"Q41",property_id:"P188",lang:"en"}},
  {name:"get_instance_and_subclass_hierarchy",description:"Retrieve the entity's instance-of (P2 in FactGrid) statements and the corresponding class entities. This provides a useful classification overview; it does not assume a universal subclass property.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"FactGrid entity ID"},max_depth:{type:"INTEGER",description:"Maximum traversal depth (1–3)"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q41",max_depth:1,lang:"en"}},
  {name:"execute_sparql",description:"Execute a read-only SPARQL SELECT or ASK query against the FactGrid Query Service. Use FactGrid namespaces and property/item identifiers; limit result size.",schema:{type:"OBJECT",properties:{sparql:{type:"STRING",description:"SPARQL SELECT or ASK query"},K:{type:"INTEGER",description:"Maximum number of returned rows, up to 100"}},required:["sparql"]},example:{sparql:'SELECT ?item ?itemLabel WHERE { ?item wdt:P2 wd:Q7 . SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 5',K:5}}
 ];
 const WIKIDATA_TOOLS = [
  {name:"search_items",description:"Search Wikidata items using hybrid keyword and semantic search. Use this first to discover candidate QIDs.",schema:{type:"OBJECT",properties:{query:{type:"STRING",description:"Natural-language concept or item name"},lang:{type:"STRING",description:"Language code, e.g. en or de"}},required:["query"]},example:{query:"Johann Wolfgang von Goethe",lang:"en"}},
  {name:"search_properties",description:"Search Wikidata properties using hybrid keyword and semantic search. External identifier properties are excluded by default.",schema:{type:"OBJECT",properties:{query:{type:"STRING",description:"Natural-language property concept"},lang:{type:"STRING",description:"Language code"},include_external_ids:{type:"BOOLEAN",description:"Include external identifier properties"}},required:["query"]},example:{query:"date of birth",lang:"en",include_external_ids:false}},
- {name:"get_statements",description:"Retrieve direct Wikidata statements for an entity. External identifier properties are excluded by default.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID, e.g. Q41"},include_external_ids:{type:"BOOLEAN",description:"Include external identifier claims"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q41",lang:"en"}},
- {name:"get_statement_values",description:"Retrieve full Wikidata statement details for an entity-property pair, including qualifiers, deprecated values and references.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID"},property_id:{type:"STRING",description:"Wikidata property ID"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id","property_id"]},example:{entity_id:"Q41",property_id:"P569",lang:"en"}},
- {name:"get_instance_and_subclass_hierarchy",description:"Traverse Wikidata classification context through P31 (instance of) and P279 (subclass of).",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID"},max_depth:{type:"INTEGER",description:"Maximum hierarchy depth (1–5)"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q41",max_depth:3,lang:"en"}},
+ {name:"get_statements",description:"Retrieve direct Wikidata statements for an entity. External identifier properties are excluded by default.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID, e.g. Q42"},include_external_ids:{type:"BOOLEAN",description:"Include external identifier claims"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q42",lang:"en"}},
+ {name:"get_statement_values",description:"Retrieve full Wikidata statement details for an entity-property pair, including qualifiers, deprecated values and references.",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID"},property_id:{type:"STRING",description:"Wikidata property ID"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id","property_id"]},example:{entity_id:"Q42",property_id:"P569",lang:"en"}},
+ {name:"get_instance_and_subclass_hierarchy",description:"Traverse Wikidata classification context through P31 (instance of) and P279 (subclass of).",schema:{type:"OBJECT",properties:{entity_id:{type:"STRING",description:"Wikidata entity ID"},max_depth:{type:"INTEGER",description:"Maximum hierarchy depth (1–5)"},lang:{type:"STRING",description:"Preferred label language"}},required:["entity_id"]},example:{entity_id:"Q42",max_depth:3,lang:"en"}},
  {name:"execute_sparql",description:"Execute a read-only SPARQL SELECT or ASK query against the Wikidata Query Service.",schema:{type:"OBJECT",properties:{sparql:{type:"STRING",description:"SPARQL SELECT or ASK query"},K:{type:"INTEGER",description:"Maximum number of returned rows, up to 100"}},required:["sparql"]},example:{sparql:'SELECT ?item ?itemLabel WHERE { ?item wdt:P31 wd:Q5 . SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 5',K:5}}
 ];
 let tools=FACTGRID_TOOLS;
 
 const $ = id => document.getElementById(id);
 const PROVIDERS={
- gemini:{label:"Gemini",keyLabel:"Google AI Studio API key",placeholder:"Paste your Gemini API key",model:"gemini-3.5-flash-lite",storage:"factgridWebMcpGeminiApiKey"},
- grok:{label:"Grok (xAI)",keyLabel:"xAI API key",placeholder:"Paste your xAI API key",model:"grok-4.7",storage:"factgridWebMcpGrokApiKey"},
- openai:{label:"ChatGPT (OpenAI API)",keyLabel:"OpenAI API key",placeholder:"Paste your OpenAI API key",model:"gpt-6.2-astra",storage:"factgridWebMcpOpenAIApiKey"}
+ gemini:{label:"Gemini",keyLabel:"Google AI Studio API key",placeholder:"Paste your Gemini API key",model:"gemini-3.5-flash-lite",models:[
+  {id:"gemini-3.5-flash-lite",label:"Gemini 3.5 Flash-Lite (default)"},
+  {id:"gemini-3.8-flash",label:"Gemini 3.8 Flash"},
+  {id:"gemini-3.7-flash",label:"Gemini 3.7 Flash"},
+  {id:"gemini-3.6-flash",label:"Gemini 3.6 Flash"},
+  {id:"gemini-3.5-flash",label:"Gemini 3.5 Flash"},
+  {id:"gemini-2.5-flash",label:"Gemini 2.5 Flash"},
+  {id:"gemini-2.5-pro",label:"Gemini 2.5 Pro"}
+ ],storage:"factgridWebMcpGeminiApiKey"},
+ grok:{label:"Grok (xAI)",keyLabel:"xAI API key",placeholder:"Paste your xAI API key",model:"grok-4.7",models:[
+  {id:"grok-4.7",label:"Grok 4.7 (default)"},
+  {id:"grok-4.6",label:"Grok 4.6"},
+  {id:"grok-4.5",label:"Grok 4.5"},
+  {id:"grok-4.20-0309-reasoning",label:"Grok 4.20 Reasoning"},
+  {id:"grok-4.20-0309-non-reasoning",label:"Grok 4.20 Non-Reasoning"}
+ ],storage:"factgridWebMcpGrokApiKey"},
+ openai:{label:"ChatGPT (OpenAI API)",keyLabel:"OpenAI API key",placeholder:"Paste your OpenAI API key",model:"gpt-6.2-astra",models:[
+  {id:"gpt-6.2-astra",label:"GPT-6.2 Astra (default)"},
+  {id:"gpt-6.2-sol",label:"GPT-6.2 Sol"},
+  {id:"gpt-6.1-terra",label:"GPT-6.1 Terra"},
+  {id:"gpt-6-luna",label:"GPT-6 Luna"}
+ ],storage:"factgridWebMcpOpenAIApiKey"}
 };
+const modelSelections=Object.fromEntries(Object.entries(PROVIDERS).map(([id,c])=>[id,c.model]));
 let activeProvider="gemini";
 function providerConfig(){return PROVIDERS[$("provider").value]||PROVIDERS.gemini;}
 function refreshProviderUI(loadKey=true){
  const id=$("provider").value,c=providerConfig();activeProvider=id;
  $("apiKeyLabel").textContent=c.keyLabel;$("apiKey").placeholder=c.placeholder;
- if(loadKey){$("apiKey").value="";$("model").value=c.model;}
+ if(loadKey){$("apiKey").value="";$("model").replaceChildren(...c.models.map(m=>new Option(m.label,m.id)));$("model").value=modelSelections[id]||c.model;}
  $("providerBadge").textContent=c.label+" API";
  try{const saved=localStorage.getItem(c.storage);$("rememberApiKey").checked=!!saved;if(saved&&loadKey)$("apiKey").value=saved;$("keyStorageStatus").textContent=saved?"Saved in this browser":"Not saved";}
  catch(e){$("keyStorageStatus").textContent="Local storage unavailable";$("rememberApiKey").checked=false;$("rememberApiKey").disabled=true;}
@@ -124,6 +144,7 @@ function persistProviderKey(){
 function initApiKeyStorage(){
  refreshProviderUI();
  $("provider").addEventListener("change",()=>refreshProviderUI(true));
+ $("model").addEventListener("change",()=>{modelSelections[activeProvider]=$("model").value;});
  $("rememberApiKey").addEventListener("change",persistProviderKey);
  $("apiKey").addEventListener("input",()=>{if($("rememberApiKey").checked)persistProviderKey();});
 }
@@ -132,6 +153,14 @@ function commonsImageUrl(filename){
  const clean=String(filename||"").replace(/^File:/i,"").trim();
  if(!clean)return null;
  return "https://commons.wikimedia.org/wiki/Special:FilePath/"+encodeURIComponent(clean.replace(/ /g,"_"));
+}
+function statementImageUrl(propertyId,value){
+ if(activeSource==="factgrid"&&propertyId==="P188"){
+  const candidate=typeof value==="string"?value:(value?.url||value?.uri||value?.text||"");
+  try{const parsed=new URL(String(candidate).trim());return /^https?:$/.test(parsed.protocol)?String(candidate).trim():null;}catch(_){return null;}
+ }
+ if(propertyId==="P18"&&typeof value==="string")return commonsImageUrl(value);
+ return null;
 }
 function configureDataSource(source){
  activeSource=source==="wikidata"?"wikidata":"factgrid";
@@ -173,7 +202,7 @@ async function runTool(name,args){
   const claims=e.claims||{};
   if(name==="get_statement_values"){
    const pid=String(args.property_id||"").toUpperCase();if(!/^P\d+$/.test(pid))throw Error("property_id must look like P123");
-   return {entity:id,label:e.labels?.[lang]?.value||e.labels?.en?.value,property:pid,statements:(claims[pid]||[]).map(c=>{const value=termValue(c.mainsnak);return {id:c.id,rank:c.rank,value,...(pid==="P18"&&typeof value==="string"?{image_url:commonsImageUrl(value)}:{}),qualifiers:c.qualifiers||{},references:c.references||[]};})};
+   return {entity:id,label:e.labels?.[lang]?.value||e.labels?.en?.value,property:pid,statements:(claims[pid]||[]).map(c=>{const value=termValue(c.mainsnak);return {id:c.id,rank:c.rank,value,...(statementImageUrl(pid,value)?{image_url:statementImageUrl(pid,value),image_property:pid}:{}),qualifiers:c.qualifiers||{},references:c.references||[]};})};
   }
   if(name==="get_instance_and_subclass_hierarchy"){
    const instanceProperty=activeSource==="wikidata"?"P31":"P2";
@@ -201,7 +230,7 @@ async function runTool(name,args){
    for(const c of arr){
     const value=termValue(c.mainsnak);const datatype=c.mainsnak?.datatype;
     if(!args.include_external_ids&&datatype==="external-id")continue;
-    statements.push({property:pid,value,datatype,rank:c.rank,...(pid==="P18"&&typeof value==="string"?{image_url:commonsImageUrl(value)}:{})});
+    statements.push({property:pid,value,datatype,rank:c.rank,...(statementImageUrl(pid,value)?{image_url:statementImageUrl(pid,value),image_property:pid}:{})});
    }
   }
   return {entity:id,label:e.labels?.[lang]?.value||e.labels?.en?.value||"",description:e.descriptions?.[lang]?.value||e.descriptions?.en?.value||"",statements};
@@ -310,9 +339,10 @@ function systemPrompt(){const graph=activeSource==="wikidata"?"Wikidata":"FactGr
 
 IMAGE DISPLAY:
 - When a tool result contains an image_url field, embed the relevant image directly using Markdown image syntax: ![descriptive caption](IMAGE_URL).
-- For P18 statements, use the exact image_url returned by the tool. Do not guess or reconstruct it.
-- Do not merely print the Commons filename or provide only a link when image_url is available.
-- Only embed images grounded in retrieved tool results. Never invent image URLs or claim an entity has an image without a returned P18 statement.
+- For FactGrid, property P188 stores online image URLs: use its returned image_url directly, without converting it to a Commons URL.
+- For P18 filename values, use only the exact Commons image_url returned by the tool.
+- Do not merely print an image URL or filename when image_url is available.
+- Only embed images grounded in retrieved tool results. Never invent image URLs or claim an entity has an image without a returned image_url.
 - If no image_url is returned, say that no usable image was found.`;}
 async function askGemini(prompt,key,model){
  const endpoint=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
